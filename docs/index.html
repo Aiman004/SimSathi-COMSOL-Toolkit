@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimSathi — COMSOL Companion Toolkit</title>
+<meta name="description" content="SimSathi: an original companion toolkit for COMSOL Multiphysics users by Aiman Naveed. Materials, unit converter, dimensionless numbers, mesh estimator, sweep planner, CSV plotter and Java snippets.">
+<style>
+:root{
+  --bg:#141017; --surface:#1f1826; --surface2:#2a2036; --text:#f5eef7; --muted:#c4b3cc;
+  --accent:#d96bb0; --accent2:#8b5cf6; --border:#3d2f4d; --ok:#7be0a3; --err:#ff9a9a;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+header{padding:22px 16px 10px;text-align:center;background:linear-gradient(160deg,#241430,#141017)}
+header h1{margin:0;font-size:1.9rem;letter-spacing:.5px}
+header h1 span{color:var(--accent)}
+header p{margin:6px 0 2px;color:var(--muted)}
+header .author{color:var(--text);font-weight:600}
+nav.tabs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:12px 10px;position:sticky;top:0;background:var(--bg);z-index:10;border-bottom:1px solid var(--border)}
+nav.tabs button{min-height:48px;padding:10px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.95rem;cursor:pointer}
+nav.tabs button.active{background:linear-gradient(120deg,var(--accent2),var(--accent));border-color:transparent;font-weight:700}
+main{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+section.panel{display:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 16px}
+section.panel.active{display:block}
+h2{margin:0 0 6px;font-size:1.3rem}
+.hint{color:var(--muted);margin:0 0 14px;font-size:.92rem}
+label{display:block;margin:12px 0 4px;font-weight:600;font-size:.92rem}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:1rem}
+textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:520px){.grid{grid-template-columns:1fr}}
+button.action{min-height:52px;width:100%;margin-top:16px;border:0;border-radius:12px;background:linear-gradient(120deg,var(--accent2),var(--accent));color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer}
+button.ghost{min-height:48px;padding:8px 14px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);font-weight:600;cursor:pointer}
+.result{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;display:none}
+.result.show{display:block}
+.result .err{color:var(--err)}
+.card{border:1px solid var(--border);border-radius:12px;padding:14px;margin:12px 0;background:var(--surface2)}
+.card h3{margin:0 0 2px;font-size:1.05rem}
+.card .cat{color:var(--accent);font-size:.85rem;font-weight:700;text-transform:uppercase;letter-spacing:.6px}
+.card table{width:100%;border-collapse:collapse;margin:8px 0;font-size:.92rem}
+.card td{padding:3px 0;color:var(--muted)}
+.card td:last-child{text-align:right;color:var(--text);font-family:ui-monospace,monospace}
+.card .note{color:var(--muted);font-size:.85rem;font-style:italic}
+canvas{width:100%;height:auto;background:#fff;border-radius:10px;margin-top:12px;display:none}
+footer{max-width:760px;margin:0 auto;padding:0 16px 36px;color:var(--muted);font-size:.86rem;text-align:center}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--accent);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;display:none;z-index:50}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sim<span>Sathi</span></h1>
+  <p>COMSOL Companion Toolkit — web version</p>
+  <p class="author">by Aiman Naveed</p>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="materials" class="active">Materials</button>
+  <button data-tab="units">Units</button>
+  <button data-tab="dimensionless">Re · Pr · Pe · Bi</button>
+  <button data-tab="mesh">Mesh</button>
+  <button data-tab="sweep">Sweep</button>
+  <button data-tab="plot">CSV Plot</button>
+  <button data-tab="java">Java Snippets</button>
+</nav>
+
+<main>
+<!-- MATERIALS -->
+<section class="panel active" id="panel-materials">
+  <h2>Material Properties</h2>
+  <p class="hint">Typical room-temperature values for quick estimates. Verify against your COMSOL material library or datasheet before final runs.</p>
+  <label for="mat-search">Search</label>
+  <input id="mat-search" type="search" placeholder="e.g. water, copper, lung…" autocomplete="off">
+  <label for="mat-cat">Category</label>
+  <select id="mat-cat"><option value="">All categories</option></select>
+  <div id="mat-list"></div>
+</section>
+
+<!-- UNITS -->
+<section class="panel" id="panel-units">
+  <h2>Unit Converter</h2>
+  <p class="hint">Convert common COMSOL units and get a paste-ready <code>value[unit]</code> entry.</p>
+  <label for="unit-cat">Quantity</label>
+  <select id="unit-cat"></select>
+  <div class="grid">
+    <div><label for="unit-val">Value</label><input id="unit-val" type="number" inputmode="decimal" value="50"></div>
+    <div><label for="unit-from">From</label><select id="unit-from"></select></div>
+    <div><label for="unit-to">To</label><select id="unit-to"></select></div>
+  </div>
+  <button class="action" id="unit-go">Convert</button>
+  <div class="result" id="unit-result"></div>
+</section>
+
+<!-- DIMENSIONLESS -->
+<section class="panel" id="panel-dimensionless">
+  <h2>Dimensionless Numbers</h2>
+  <p class="hint">Defaults are water in a 1&nbsp;mm channel at 0.5&nbsp;m/s. Fill what you need; leave Bi inputs empty to skip it.</p>
+  <div class="grid">
+    <div><label for="d-rho">Density ρ [kg/m³]</label><input id="d-rho" type="number" inputmode="decimal" value="998"></div>
+    <div><label for="d-vel">Velocity U [m/s]</label><input id="d-vel" type="number" inputmode="decimal" value="0.5"></div>
+    <div><label for="d-len">Length L [m]</label><input id="d-len" type="number" inputmode="decimal" value="0.001"></div>
+    <div><label for="d-mu">Viscosity μ [Pa·s]</label><input id="d-mu" type="number" inputmode="decimal" value="0.001002"></div>
+    <div><label for="d-cp">Cp [J/(kg·K)]</label><input id="d-cp" type="number" inputmode="decimal" value="4182"></div>
+    <div><label for="d-k">k fluid [W/(m·K)]</label><input id="d-k" type="number" inputmode="decimal" value="0.598"></div>
+    <div><label for="d-h">h (optional) [W/(m²·K)]</label><input id="d-h" type="number" inputmode="decimal" placeholder="e.g. 500"></div>
+    <div><label for="d-ks">k solid (optional) [W/(m·K)]</label><input id="d-ks" type="number" inputmode="decimal" placeholder="e.g. 401"></div>
+  </div>
+  <button class="action" id="d-go">Calculate</button>
+  <div class="result" id="d-result"></div>
+</section>
+
+<!-- MESH -->
+<section class="panel" id="panel-mesh">
+  <h2>Mesh Size Estimator</h2>
+  <p class="hint">Recommended maximum element size from your smallest feature (and wavelength, for wave physics). Same unit for all lengths.</p>
+  <div class="grid">
+    <div><label for="m-domain">Domain size</label><input id="m-domain" type="number" inputmode="decimal" value="0.01"></div>
+    <div><label for="m-feature">Smallest feature</label><input id="m-feature" type="number" inputmode="decimal" value="0.0005"></div>
+    <div><label for="m-epf">Elements per feature</label><input id="m-epf" type="number" inputmode="decimal" value="6"></div>
+    <div><label for="m-wave">Wavelength (optional)</label><input id="m-wave" type="number" inputmode="decimal" placeholder="leave empty if N/A"></div>
+    <div><label for="m-epw">Elements per wavelength</label><input id="m-epw" type="number" inputmode="decimal" value="6"></div>
+  </div>
+  <button class="action" id="m-go">Estimate</button>
+  <div class="result" id="m-result"></div>
+</section>
+
+<!-- SWEEP -->
+<section class="panel" id="panel-sweep">
+  <h2>Parametric Sweep Planner</h2>
+  <p class="hint">Generates a paste-ready value list for Study → Parametric Sweep in COMSOL.</p>
+  <div class="grid">
+    <div><label for="s-param">Parameter name</label><input id="s-param" type="text" value="U_in"></div>
+    <div><label for="s-unit">Unit (optional)</label><input id="s-unit" type="text" placeholder="m/s"></div>
+    <div><label for="s-start">Start</label><input id="s-start" type="number" inputmode="decimal" value="0.1"></div>
+    <div><label for="s-stop">Stop</label><input id="s-stop" type="number" inputmode="decimal" value="0.5"></div>
+    <div><label for="s-step">Step</label><input id="s-step" type="number" inputmode="decimal" value="0.1"></div>
+  </div>
+  <button class="action" id="s-go">Generate list</button>
+  <div class="result" id="s-result"></div>
+  <button class="ghost" id="s-copy" style="display:none;margin-top:10px">Copy list</button>
+</section>
+
+<!-- CSV PLOT -->
+<section class="panel" id="panel-plot">
+  <h2>CSV Plotter</h2>
+  <p class="hint">Paste CSV text (e.g. exported from COMSOL; lines starting with % are ignored). First row = column names. Plots column 2 vs column 1.</p>
+  <label for="p-csv">CSV text</label>
+  <textarea id="p-csv">% COMSOL export
+U_in,T_max
+0.1,342
+0.2,334
+0.3,329
+0.4,326
+0.5,324</textarea>
+  <button class="action" id="p-go">Plot</button>
+  <div class="result" id="p-result"></div>
+  <canvas id="p-canvas" width="700" height="440"></canvas>
+</section>
+
+<!-- JAVA -->
+<section class="panel" id="panel-java">
+  <h2>COMSOL Java Snippets</h2>
+  <p class="hint">Ready code to paste into your COMSOL Java file. Tags like <code>std1</code>/<code>pg1</code> must match your model.</p>
+  <label for="j-template">Template</label>
+  <select id="j-template">
+    <option value="sweep">Parameter sweep loop</option>
+    <option value="export">Export plot data to CSV</option>
+    <option value="save">Save model with timestamp</option>
+    <option value="params">Set parameters block</option>
+  </select>
+  <div class="grid">
+    <div><label for="j-param">Parameter name</label><input id="j-param" type="text" value="U_in"></div>
+    <div><label for="j-values">Values (comma separated)</label><input id="j-values" type="text" value="0.1, 0.2, 0.3"></div>
+    <div><label for="j-model">Model name</label><input id="j-model" type="text" value="MyModel"></div>
+    <div><label for="j-file">Export filename</label><input id="j-file" type="text" value="results.csv"></div>
+  </div>
+  <button class="action" id="j-go">Generate code</button>
+  <div class="result" id="j-result"></div>
+  <button class="ghost" id="j-copy" style="display:none;margin-top:10px">Copy code</button>
+</section>
+</main>
+
+<footer>
+  <p><strong>SimSathi</strong> is an original companion toolkit <em>for</em> COMSOL Multiphysics users, created by <strong>Aiman Naveed</strong>. It is not COMSOL itself, does not run simulations, and is not affiliated with, endorsed by, or produced by COMSOL AB. COMSOL Multiphysics is a trademark of COMSOL AB. Material values are typical estimates — verify before final runs.</p>
+</footer>
+<div class="toast" id="toast">Copied ✓</div>
+
+<script>
+"use strict";
+/* ---------- data (same as desktop app core.py) ---------- */
+const MATERIALS = [{"name": "Water (liquid, 20C)", "category": "Fluid", "density": 998, "cp": 4182, "k": 0.598, "viscosity": 0.001002, "permittivity": 80.1, "conductivity": 5.5e-06, "note": ""}, {"name": "Air (dry, 20C, 1 atm)", "category": "Fluid", "density": 1.204, "cp": 1005, "k": 0.0257, "viscosity": 1.825e-05, "permittivity": 1.0006, "conductivity": 0, "note": ""}, {"name": "Ethanol", "category": "Fluid", "density": 789, "cp": 2440, "k": 0.171, "viscosity": 0.0012, "permittivity": 24.5, "conductivity": null, "note": ""}, {"name": "Glycerol", "category": "Fluid", "density": 1260, "cp": 2430, "k": 0.285, "viscosity": 1.41, "permittivity": 42.5, "conductivity": null, "note": ""}, {"name": "Blood (whole, approx)", "category": "Fluid", "density": 1060, "cp": 3770, "k": 0.52, "viscosity": 0.0035, "permittivity": null, "conductivity": 0.7, "note": "Non-Newtonian in reality; value is a rough high-shear estimate."}, {"name": "Copper", "category": "Metal", "density": 8960, "cp": 385, "k": 401, "viscosity": null, "permittivity": null, "conductivity": 59600000.0, "note": ""}, {"name": "Aluminium", "category": "Metal", "density": 2700, "cp": 897, "k": 237, "viscosity": null, "permittivity": null, "conductivity": 35000000.0, "note": ""}, {"name": "Stainless steel 316", "category": "Metal", "density": 8000, "cp": 500, "k": 16.2, "viscosity": null, "permittivity": null, "conductivity": 1350000.0, "note": ""}, {"name": "Carbon steel", "category": "Metal", "density": 7850, "cp": 490, "k": 50, "viscosity": null, "permittivity": null, "conductivity": 6000000.0, "note": ""}, {"name": "Titanium (Ti-6Al-4V)", "category": "Metal", "density": 4430, "cp": 526, "k": 6.7, "viscosity": null, "permittivity": null, "conductivity": 580000.0, "note": ""}, {"name": "Silicon (crystalline)", "category": "Semiconductor", "density": 2330, "cp": 705, "k": 130, "viscosity": null, "permittivity": 11.7, "conductivity": 0.001, "note": "Conductivity depends strongly on doping."}, {"name": "Germanium", "category": "Semiconductor", "density": 5323, "cp": 322, "k": 60, "viscosity": null, "permittivity": 16.2, "conductivity": 2.2, "note": ""}, {"name": "Glass (soda-lime)", "category": "Insulator", "density": 2500, "cp": 840, "k": 1.05, "viscosity": null, "permittivity": 7.2, "conductivity": 1e-12, "note": ""}, {"name": "Fused silica / quartz", "category": "Insulator", "density": 2200, "cp": 740, "k": 1.4, "viscosity": null, "permittivity": 3.8, "conductivity": 1e-16, "note": ""}, {"name": "PDMS (Sylgard 184)", "category": "Polymer", "density": 970, "cp": 1460, "k": 0.15, "viscosity": null, "permittivity": 2.7, "conductivity": 1e-14, "note": "Common microfluidics material."}, {"name": "PMMA (acrylic)", "category": "Polymer", "density": 1180, "cp": 1470, "k": 0.19, "viscosity": null, "permittivity": 3.0, "conductivity": 1e-14, "note": ""}, {"name": "FR4 (PCB substrate)", "category": "Insulator", "density": 1850, "cp": 1100, "k": 0.3, "viscosity": null, "permittivity": 4.4, "conductivity": 1e-12, "note": "k is through-plane estimate; in-plane is higher."}, {"name": "Lung tissue (inflated, approx)", "category": "Tissue", "density": 400, "cp": 3800, "k": 0.35, "viscosity": null, "permittivity": null, "conductivity": 0.2, "note": "Rough literature-style estimate; verify for your study."}, {"name": "Lung tissue (deflated, approx)", "category": "Tissue", "density": 1000, "cp": 3800, "k": 0.5, "viscosity": null, "permittivity": null, "conductivity": 0.4, "note": "Rough literature-style estimate; verify for your study."}, {"name": "Muscle tissue (approx)", "category": "Tissue", "density": 1090, "cp": 3421, "k": 0.49, "viscosity": null, "permittivity": null, "conductivity": 0.5, "note": ""}, {"name": "Fat tissue (approx)", "category": "Tissue", "density": 911, "cp": 2348, "k": 0.21, "viscosity": null, "permittivity": null, "conductivity": 0.04, "note": ""}];
+const UNITS = {"Length": {"m": 1.0, "mm": 0.001, "um": 1e-06, "nm": 1e-09, "cm": 0.01, "inch": 0.0254}, "Pressure": {"Pa": 1.0, "kPa": 1000.0, "MPa": 1000000.0, "bar": 100000.0, "atm": 101325.0, "mmHg": 133.322}, "Heat flux": {"W/m^2": 1.0, "W/cm^2": 10000.0, "kW/m^2": 1000.0, "MW/m^2": 1000000.0}, "Frequency": {"Hz": 1.0, "kHz": 1000.0, "MHz": 1000000.0, "GHz": 1000000000.0, "rad/s": 0.15915494309189535}, "Power density": {"W/m^3": 1.0, "W/cm^3": 1000000.0, "kW/m^3": 1000.0, "MW/m^3": 1000000.0}, "Flow rate": {"m^3/s": 1.0, "L/min": 1.6666666666666667e-05, "mL/min": 1.6666666666666667e-08, "uL/min": 1.6666666666666667e-11, "L/s": 0.001}, "Temperature difference": {"K": 1.0, "degC": 1.0}, "Thermal conductivity": {"W/(m*K)": 1.0, "W/(cm*K)": 100.0}};
+
+/* ---------- pure logic (also tested headlessly) ---------- */
+function fmt(v){
+  if(v===null||v===undefined||!isFinite(v)) return "—";
+  if(v!==0 && (Math.abs(v)>=1e6 || Math.abs(v)<1e-3)) return v.toExponential(3).replace("e+","e");
+  return String(Math.round(v*1e6)/1e6);
+}
+function convertUnit(value, category, fromUnit, toUnit){
+  const table = UNITS[category];
+  if(!table || !(fromUnit in table) || !(toUnit in table)) throw new Error("Unknown unit/category");
+  return value * table[fromUnit] / table[toUnit];
+}
+function reynolds(rho,u,L,mu){ return rho*u*L/mu; }
+function prandtl(mu,cp,k){ return mu*cp/k; }
+function peclet(rho,u,L,cp,k){ return rho*cp*u*L/k; }
+function biot(h,L,ks){ return h*L/ks; }
+function nusseltEstimate(re,pr){
+  if(re<2300) return [3.66,"Laminar internal flow, constant wall temperature (Nu = 3.66)."];
+  if(re<10000) return [0.023*Math.pow(re,0.8)*Math.pow(pr,0.4),"Transitional: Dittus–Boelter used as rough estimate."];
+  return [0.023*Math.pow(re,0.8)*Math.pow(pr,0.4),"Turbulent internal flow: Dittus–Boelter correlation."];
+}
+function interpret(re,pr,pe,bi){
+  const notes=[];
+  if(re!=null) notes.push("Re = "+fmt(re)+": "+(re<1?"creeping/Stokes flow — inertia negligible.":re<2300?"laminar regime (internal flow) — use Laminar Flow interface.":re<10000?"transitional — results are sensitive; consider a turbulence model.":"turbulent — use a turbulence model (e.g. k-epsilon / SST)."));
+  if(pr!=null) notes.push("Pr = "+fmt(pr)+": "+(pr>10?"momentum diffuses faster than heat (oils).":pr>0.1?"heat and momentum diffuse comparably (water/gases).":"heat diffuses much faster than momentum (liquid metals)."));
+  if(pe!=null) notes.push("Pe = "+fmt(pe)+": "+(pe>10?"advection dominates — refine mesh along flow, watch stabilization.":pe>0.1?"conduction and advection comparable.":"conduction dominates."));
+  if(bi!=null) notes.push("Bi = "+fmt(bi)+": "+(bi<0.1?"lumped capacitance is reasonable (Bi < 0.1).":"internal temperature gradients matter — solve full conduction."));
+  return notes;
+}
+function meshEstimate(domain,feature,epf,wavelength,epw){
+  let h=feature/epf, basis="feature/"+fmt(epf);
+  if(wavelength){ const hw=wavelength/epw; if(hw<h){h=hw;basis="wavelength/"+fmt(epw);} }
+  const n=domain/h;
+  return {h:h, e2d:n*n, e3d:n*n*n, basis:basis};
+}
+function sweepValues(start,stop,step){
+  if(step===0) throw new Error("Step must not be 0");
+  if((stop-start)*step<0) throw new Error("Step sign does not move from start toward stop");
+  const out=[]; let v=start, guard=0;
+  while((step>0 ? v<=stop+1e-12 : v>=stop-1e-12) && guard<100000){
+    out.push(Math.round(v*1e12)/1e12); v+=step; guard++;
+  }
+  return out;
+}
+function materialComsolLines(m){
+  const lines=["# "+m.name+" ("+m.category+") — typical values, verify before final run"];
+  const fields=[["rho",m.density,"kg/m^3"],["Cp",m.cp,"J/(kg*K)"],["k",m.k,"W/(m*K)"],["mu",m.viscosity,"Pa*s"],["epsr",m.permittivity,"1"],["sigma",m.conductivity,"S/m"]];
+  for(const [n,v,u] of fields) if(v!==null&&v!==undefined) lines.push(n+" = "+fmt(v)+"["+u+"]");
+  if(m.note) lines.push("# Note: "+m.note);
+  return lines.join("\n");
+}
+function parseCsv(text){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim() && !l.trim().startsWith("%"));
+  if(lines.length<2) throw new Error("CSV needs a header row and at least one data row");
+  const cols=lines[0].split(",").map(s=>s.trim());
+  const xs=[],ys=[];
+  for(let i=1;i<lines.length;i++){
+    const p=lines[i].split(",");
+    const x=parseFloat(p[0]), y=parseFloat(p[1]);
+    if(isFinite(x)&&isFinite(y)){xs.push(x);ys.push(y);}
+  }
+  if(!xs.length) throw new Error("No numeric data pairs found in first two columns");
+  return {xLabel:cols[0]||"x", yLabel:cols[1]||"y", xs:xs, ys:ys};
+}
+function javaSnippet(kind,param,values,modelName,filename){
+  const vals=values.split(",").map(s=>s.trim()).filter(Boolean).map(s=>'"'+s+'"').join(", ");
+  if(kind==="sweep") return "// SimSathi snippet: run a parameter sweep from Java\n// Paste into your COMSOL Java file (model must already be built).\nString[] sweepValues = { "+vals+" };\nfor (int i = 0; i < sweepValues.length; i++) {\n  model.param().set(\""+param+"\", sweepValues[i]);\n  model.study(\"std1\").run();\n  System.out.println(\"Done "+param+" = \" + sweepValues[i]);\n  model.save(\""+modelName+"_\" + sweepValues[i] + \".mph\");\n}";
+  if(kind==="export") return "// SimSathi snippet: export a plot group's data to CSV\n// Replace pg1 with your plot group tag.\nmodel.result().export().create(\"data1\", \"Plot\");\nmodel.result().export(\"data1\").set(\"plotgroup\", \"pg1\");\nmodel.result().export(\"data1\").set(\"filename\", \""+filename+"\");\nmodel.result().export(\"data1\").run();\nSystem.out.println(\"Exported "+filename+"\");";
+  if(kind==="save") return "// SimSathi snippet: save a timestamped copy of the model\nString stamp = new java.text.SimpleDateFormat(\"yyyyMMdd_HHmmss\")\n    .format(new java.util.Date());\nString out = \""+modelName+"_\" + stamp + \".mph\";\nmodel.save(out);\nSystem.out.println(\"Saved \" + out);";
+  return "// SimSathi snippet: set several parameters at once\nmodel.param().set(\""+param+"\", \""+(values.split(",")[0]||"").trim()+"\");\nSystem.out.println(\"Parameters updated.\");";
+}
+
+/* ---------- UI (browser only) ---------- */
+if(typeof document!=="undefined"){
+const $=id=>document.getElementById(id);
+function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";setTimeout(()=>t.style.display="none",1600);}
+function copyText(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(()=>toast("Copied ✓"),()=>fallbackCopy(text));}
+  else fallbackCopy(text);
+}
+function fallbackCopy(text){
+  const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);
+  ta.select();try{document.execCommand("copy");toast("Copied ✓");}catch(e){toast("Copy failed — long-press to copy");}
+  document.body.removeChild(ta);
+}
+function showResult(id,text,isErr){
+  const el=$(id);el.classList.add("show");
+  el.innerHTML=isErr?'<span class="err"></span>':"";
+  if(isErr) el.firstChild.textContent=text; else el.textContent=text;
+}
+function num(id){const v=parseFloat($(id).value);return isFinite(v)?v:null;}
+
+/* tabs */
+document.querySelectorAll("#tabs button").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll("#tabs button").forEach(b=>b.classList.remove("active"));
+    document.querySelectorAll("section.panel").forEach(p=>p.classList.remove("active"));
+    btn.classList.add("active");
+    $("panel-"+btn.dataset.tab).classList.add("active");
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+});
+
+/* materials */
+const cats=[...new Set(MATERIALS.map(m=>m.category))].sort();
+cats.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("mat-cat").appendChild(o);});
+function renderMaterials(){
+  const q=$("mat-search").value.trim().toLowerCase(), cat=$("mat-cat").value;
+  const list=MATERIALS.filter(m=>(!cat||m.category===cat)&&(!q||m.name.toLowerCase().includes(q)||m.category.toLowerCase().includes(q)));
+  const wrap=$("mat-list");wrap.innerHTML="";
+  if(!list.length){wrap.innerHTML='<p class="hint">No materials match your search.</p>';return;}
+  list.forEach(m=>{
+    const card=document.createElement("div");card.className="card";
+    const rows=[["Density ρ",m.density,"kg/m³"],["Cp",m.cp,"J/(kg·K)"],["k",m.k,"W/(m·K)"],["Viscosity μ",m.viscosity,"Pa·s"],["εr",m.permittivity,""],["σ",m.conductivity,"S/m"]]
+      .filter(r=>r[1]!==null&&r[1]!==undefined)
+      .map(r=>"<tr><td>"+r[0]+"</td><td>"+fmt(r[1])+" "+r[2]+"</td></tr>").join("");
+    card.innerHTML='<div class="cat"></div><h3></h3><table>'+rows+"</table>"+(m.note?'<p class="note"></p>':"");
+    card.querySelector(".cat").textContent=m.category;
+    card.querySelector("h3").textContent=m.name;
+    if(m.note) card.querySelector(".note").textContent=m.note;
+    const btn=document.createElement("button");btn.className="ghost";btn.textContent="Copy COMSOL parameters";
+    btn.addEventListener("click",()=>copyText(materialComsolLines(m)));
+    card.appendChild(btn);
+    wrap.appendChild(card);
+  });
+}
+$("mat-search").addEventListener("input",renderMaterials);
+$("mat-cat").addEventListener("change",renderMaterials);
+renderMaterials();
+
+/* units */
+const unitCats=Object.keys(UNITS);
+unitCats.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("unit-cat").appendChild(o);});
+function fillUnits(){
+  const units=Object.keys(UNITS[$("unit-cat").value]);
+  [$("unit-from"),$("unit-to")].forEach(sel=>{sel.innerHTML="";units.forEach(u=>{const o=document.createElement("option");o.value=u;o.textContent=u;sel.appendChild(o);});});
+  if(units.length>1) $("unit-to").selectedIndex=1;
+}
+$("unit-cat").value="Heat flux";fillUnits();
+$("unit-cat").addEventListener("change",fillUnits);
+$("unit-go").addEventListener("click",()=>{
+  try{
+    const v=num("unit-val");if(v===null)throw new Error("Enter a numeric value");
+    const cat=$("unit-cat").value,from=$("unit-from").value,to=$("unit-to").value;
+    const r=convertUnit(v,cat,from,to);
+    showResult("unit-result",fmt(v)+" "+from+" = "+fmt(r)+" "+to+"\nCOMSOL entry: "+fmt(r)+"["+to+"]");
+  }catch(e){showResult("unit-result",e.message,true);}
+});
+
+/* dimensionless */
+$("d-go").addEventListener("click",()=>{
+  try{
+    const rho=num("d-rho"),u=num("d-vel"),L=num("d-len"),mu=num("d-mu"),cp=num("d-cp"),k=num("d-k");
+    if([rho,u,L,mu,cp,k].some(v=>v===null||v<=0))throw new Error("Density, velocity, length, viscosity, Cp and k must all be > 0");
+    const re=reynolds(rho,u,L,mu),pr=prandtl(mu,cp,k),pe=peclet(rho,u,L,cp,k);
+    const h=num("d-h"),ks=num("d-ks");
+    const bi=(h!==null&&ks!==null&&h>0&&ks>0)?biot(h,L,ks):null;
+    const [nu,nuNote]=nusseltEstimate(re,pr);
+    let out=interpret(re,pr,pe,bi).join("\n")+"\nNu ≈ "+fmt(nu)+" — "+nuNote;
+    if(bi===null)out+="\n(Bi skipped — fill h and k solid to include it.)";
+    showResult("d-result",out);
+  }catch(e){showResult("d-result",e.message,true);}
+});
+
+/* mesh */
+$("m-go").addEventListener("click",()=>{
+  try{
+    const domain=num("m-domain"),feature=num("m-feature"),epf=num("m-epf")||6;
+    const wave=num("m-wave"),epw=num("m-epw")||6;
+    if(domain===null||feature===null||domain<=0||feature<=0)throw new Error("Domain and feature size must be > 0");
+    const r=meshEstimate(domain,feature,epf,wave,epw);
+    showResult("m-result","Recommended h_max = "+fmt(r.h)+" (set by "+r.basis+")\nRough uniform-mesh elements: 2D ≈ "+fmt(r.e2d)+", 3D ≈ "+fmt(r.e3d)+"\nGraded meshes need far fewer. Always run a mesh-independence study (refine until key results change < ~1–2%).");
+  }catch(e){showResult("m-result",e.message,true);}
+});
+
+/* sweep */
+let lastSweep="";
+$("s-go").addEventListener("click",()=>{
+  try{
+    const param=$("s-param").value.trim();if(!param)throw new Error("Parameter name is empty");
+    const start=num("s-start"),stop=num("s-stop"),step=num("s-step");
+    if([start,stop,step].some(v=>v===null))throw new Error("Start, stop and step must be numbers");
+    const vals=sweepValues(start,stop,step);
+    const unit=$("s-unit").value.trim();
+    lastSweep=vals.map(fmt).join(" ");
+    showResult("s-result","# Parametric sweep for '"+param+"' — "+vals.length+" values\n# COMSOL: Study > Parametric Sweep > Parameter name: "+param+"\n# Parameter value list (paste):\n"+lastSweep+(unit?"\n# Unit: "+unit:""));
+    $("s-copy").style.display="inline-block";
+  }catch(e){showResult("s-result",e.message,true);$("s-copy").style.display="none";}
+});
+$("s-copy").addEventListener("click",()=>copyText(lastSweep));
+
+/* csv plot */
+$("p-go").addEventListener("click",()=>{
+  try{
+    const d=parseCsv($("p-csv").value);
+    drawPlot(d);
+    showResult("p-result","Plotted "+d.xs.length+" points: "+d.yLabel+" vs "+d.xLabel);
+  }catch(e){showResult("p-result",e.message,true);$("p-canvas").style.display="none";}
+});
+function drawPlot(d){
+  const c=$("p-canvas"),ctx=c.getContext("2d");
+  c.style.display="block";
+  const W=c.width,H=c.height,padL=70,padR=20,padT=30,padB=55;
+  ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+  let xmin=Math.min(...d.xs),xmax=Math.max(...d.xs),ymin=Math.min(...d.ys),ymax=Math.max(...d.ys);
+  if(xmin===xmax){xmin-=1;xmax+=1;} if(ymin===ymax){ymin-=1;ymax+=1;}
+  const yPad=(ymax-ymin)*0.08;ymin-=yPad;ymax+=yPad;
+  const X=v=>padL+(v-xmin)/(xmax-xmin)*(W-padL-padR);
+  const Y=v=>H-padB-(v-ymin)/(ymax-ymin)*(H-padT-padB);
+  ctx.strokeStyle="#ccc";ctx.fillStyle="#333";ctx.font="13px sans-serif";ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const yv=ymin+(ymax-ymin)*i/4,y=Y(yv);
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
+    ctx.textAlign="right";ctx.fillText(fmt(yv),padL-6,y+4);
+    const xv=xmin+(xmax-xmin)*i/4,x=X(xv);
+    ctx.textAlign="center";ctx.fillText(fmt(xv),x,H-padB+18);
+  }
+  ctx.strokeStyle="#8b5cf6";ctx.lineWidth=2.5;ctx.beginPath();
+  d.xs.forEach((x,i)=>{const px=X(x),py=Y(d.ys[i]);i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);});
+  ctx.stroke();
+  ctx.fillStyle="#d96bb0";
+  d.xs.forEach((x,i)=>{ctx.beginPath();ctx.arc(X(x),Y(d.ys[i]),4,0,Math.PI*2);ctx.fill();});
+  ctx.fillStyle="#222";ctx.font="bold 15px sans-serif";ctx.textAlign="center";
+  ctx.fillText(d.yLabel+" vs "+d.xLabel,W/2,20);
+  ctx.font="13px sans-serif";ctx.fillText(d.xLabel,W/2,H-8);
+  ctx.save();ctx.translate(16,H/2);ctx.rotate(-Math.PI/2);ctx.fillText(d.yLabel,0,0);ctx.restore();
+}
+
+/* java */
+let lastJava="";
+$("j-go").addEventListener("click",()=>{
+  lastJava=javaSnippet($("j-template").value,$("j-param").value.trim()||"U_in",$("j-values").value,$("j-model").value.trim()||"MyModel",$("j-file").value.trim()||"results.csv");
+  showResult("j-result",lastJava);
+  $("j-copy").style.display="inline-block";
+});
+$("j-copy").addEventListener("click",()=>copyText(lastJava));
+}
+</script>
+</body>
+</html>
